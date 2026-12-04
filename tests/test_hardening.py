@@ -1,5 +1,9 @@
-"""Model fallback and cost, the per-feed repair budget, the agent-stage lease."""
+"""Model fallback and cost, the per-feed repair budget, the agent-stage lease, and the environment the gate
+gives its own test run."""
+import os
+import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from conftest import NOW
 
@@ -88,3 +92,44 @@ def test_lease_admits_one_holder_and_takes_over_a_stale_one(tmp_path, monkeypatc
             assert c is True  # a's lease is older than STALE: a crashed run's, taken over
     with lease.agent_stage("d", now + timedelta(hours=3)) as d:
         assert d is True  # released on exit
+
+
+def test_the_gates_own_test_run_sees_none_of_the_jobs_settings(monkeypatch, tmp_path):
+    """The gate re-runs the suite inside the deployed job. Handed the job's environment, that suite asks for
+    the lease its caller holds and writes test payloads to the job's bucket, so no patch can pass
+    (ops/DRILL.md, 2026-12-02). It is given the environment minus everything that points at something live."""
+    from pipelineagent.agent import gate
+    seen = {}
+
+    class Done:
+        returncode, stdout, stderr = 0, "1 passed", ""
+
+    def run(cmd, **kw):
+        seen.update(kw)
+        return Done()
+
+    live = ("PIPELINEAGENT_SITE_BUCKET", "PIPELINEAGENT_PAYLOAD_BUCKET", "PIPELINEAGENT_WAREHOUSE", "PIPELINEAGENT_FLEET",
+            "GITHUB_TOKEN", "GITHUB_REPO", "OPENROUTER_API_KEY", "FRED_API_KEY", "GIT_COMMIT")
+    for name in live:
+        monkeypatch.setenv(name, "set-on-the-job")
+    monkeypatch.setattr(gate.subprocess, "run", run)
+    (tmp_path / "tests").mkdir()
+    assert gate.run_tests(tmp_path)[0] is True
+    env = seen.get("env")
+    assert env is not None, "the gate's test run inherits the whole environment of the job"
+    assert [name for name in live if name in env] == []
+    assert env.get("PATH") == os.environ.get("PATH")  # everything else is passed on unchanged
+
+
+def test_every_setting_the_package_reads_is_kept_out_of_the_gates_test_run():
+    """A setting added later and forgotten would bring the same failure back, so the list is checked against
+    the code: every environment variable the package reads is a PIPELINEAGENT_ one (dropped by prefix), or is
+    named in gate.LIVE_ENV, or is named here as harmless."""
+    from pipelineagent.agent import gate
+    harmless = {"LOG_LEVEL"}
+    read = set()
+    for path in (Path(__file__).resolve().parent.parent / "pipelineagent").rglob("*.py"):
+        read |= set(re.findall(r"""os\.environ(?:\.get|\.pop|\.setdefault)?\s*[(\[]\s*["']([A-Z][A-Z0-9_]*)["']""", path.read_text()))
+    assert {"GITHUB_TOKEN", "PIPELINEAGENT_SITE_BUCKET", "LOG_LEVEL"} <= read  # the scan still finds what it is for
+    loose = sorted(n for n in read if not n.startswith("PIPELINEAGENT_") and n not in gate.LIVE_ENV and n not in harmless)
+    assert loose == [], f"read by the package but passed on to the gate's test run: {loose}"

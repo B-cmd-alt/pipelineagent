@@ -7,6 +7,7 @@ TESTS_PASSED. Everything the agent claimed in its own evidence is ignored here o
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess
 import sys
@@ -97,12 +98,28 @@ def lint(base: Path, head: Path, feed_id: str) -> tuple[list[str], dict]:
     return sorted(set(codes)), notes
 
 
+# What points the deployed job at something live besides its PIPELINEAGENT_* settings: its repository, its
+# model, its data key, its build. None of it may reach the gate's own test run (suite_env). The suite has to
+# behave there exactly as on a laptop. Handed the job's environment, its scenario replays ask for the
+# agent-stage lease that the run calling this gate already holds, are refused, and fail, so no patch could
+# pass; and its other tests reach for the job's bucket (ops/DRILL.md, 2026-12-02).
+# tests/test_hardening.py checks this list against every variable the package reads.
+LIVE_ENV = ("GITHUB_TOKEN", "GITHUB_REPO", "GITHUB_SUBDIR", "GITHUB_BASE_BRANCH", "OPENROUTER_API_KEY", "OPENROUTER_BASE_URL",
+            "FRED_API_KEY", "GIT_COMMIT", "CLOUD_RUN_JOB", "CLOUD_BUILD_SA", "CLOUD_BUILD_REGION", "CLOUD_BUILD_PROJECT")
+
+
+def suite_env() -> dict[str, str]:
+    """The environment for the gate's own test run: this process's, minus everything that is a setting of
+    the deployed job. PATH, HOME, locale and the rest are passed on unchanged."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("PIPELINEAGENT_") and k not in LIVE_ENV}
+
+
 def run_tests(head: Path, timeout_s: int = 300) -> tuple[bool, str]:
     if not (head / "tests").exists():
         return False, "no tests/ directory in the head tree"
     # the agent's own end-to-end tests spawn this gate; running them here would recurse
     proc = subprocess.run([sys.executable, "-E", "-m", "pytest", "-q", "-x", "-rf", "--tb=short", "-p", "no:cacheprovider", "-m", "not agent_e2e"],
-                          cwd=str(head), capture_output=True, text=True, timeout=timeout_s)
+                          cwd=str(head), capture_output=True, text=True, timeout=timeout_s, env=suite_env())
     out = proc.stdout + proc.stderr
     if proc.returncode == 0:
         return True, out[-1500:]

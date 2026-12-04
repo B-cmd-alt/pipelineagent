@@ -99,10 +99,13 @@ def observe(sc: dict[str, Any]) -> dict[str, Any]:
         calls["n"] += 1
         return proposal
 
-    saved = {k: os.environ.get(k) for k in ("PIPELINEAGENT_PAYLOAD_DIR", "PIPELINEAGENT_PAYLOAD_BUCKET", "PIPELINEAGENT_INJECT")}
+    saved = {k: os.environ.get(k) for k in ("PIPELINEAGENT_PAYLOAD_DIR", "PIPELINEAGENT_PAYLOAD_BUCKET", "PIPELINEAGENT_SITE_BUCKET", "PIPELINEAGENT_INJECT")}
     with tempfile.TemporaryDirectory(prefix="pa-eval-") as tmp:
         os.environ["PIPELINEAGENT_PAYLOAD_DIR"] = str(Path(tmp) / "payloads")
         os.environ.pop("PIPELINEAGENT_PAYLOAD_BUCKET", None)
+        # the agent-stage lease falls back to the site bucket: left set, a replay inside the deployed job asks
+        # for the lease its own caller holds and skips its agent stage (ops/DRILL.md, 2026-12-02)
+        os.environ.pop("PIPELINEAGENT_SITE_BUCKET", None)
         os.environ.pop("PIPELINEAGENT_INJECT", None)
         try:
             wh = SQLiteWarehouse(":memory:")
