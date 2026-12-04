@@ -45,7 +45,7 @@ disposition stays as the record (a human may dispose it BENIGN with a note).
 
 `PIPELINEAGENT_INJECT=ieso_ontario_demand=frozen_payload` makes every fetch return the last archived
 healthy bytes with HTTP 200. The job exits 0 every hour; the feed records `no_change` (same
-content hash), so no rows land. Expected: `write_recency` OPENED after the 30h SLA (daily feeds
+content hash), so no rows land. Expected: `write_recency` OPENED after the 48h SLA (30h until 2026-12-04; daily feeds
 carry long SLAs by design, so this drill takes more than a day), triage
 `green_job_dead_data → escalate` (nothing in the repo can make a frozen publisher move), one issue,
 `ESCALATED`, **no PR**. Disarm; the next run lands the real file, the finding closes and the agent

@@ -66,8 +66,8 @@ feeds:
       series_id: DGS10
       keep_last_n: 30
     sla:
-      write_recency_max_hours: 80   # business-day series (daily = skip identical): Friday's file is byte-identical until Monday evening (ops/SLA_CHANGES.md)
-      head_lag_max_hours: 120       # a Friday print is current until Tuesday evening
+      write_recency_max_hours: 120  # business-day series: the file is byte-identical over a weekend, a day longer with a market holiday beside it (96h), and this system sees a new print up to one re-fetch interval (21h) late (ops/SLA_CHANGES.md)
+      head_lag_max_hours: 168       # a print stays the newest for up to 6 days in a holiday week, and is seen up to one re-fetch interval (21h) after the next one is published (ops/SLA_CHANGES.md)
       flat_value: { column: value, group_by: series_id, max_consecutive: 5 }
 
   - id: github_status
@@ -95,7 +95,7 @@ feeds:
     cadence: daily
     table: ieso_ontario_demand
     sla:
-      write_recency_max_hours: 30
+      write_recency_max_hours: 48   # the file changes once a day and is re-fetched every 20-21h, so about every sixth day two captures are 40-42h apart on a healthy source (ops/SLA_CHANGES.md)
       head_lag_max_hours: 54        # file publishes once a day (~07:30 ET) with the PREVIOUS day's hours, so the head is 24-48h behind by design (ops/SLA_CHANGES.md)
       flat_value: { column: ontario_demand, max_consecutive: 6 }
 

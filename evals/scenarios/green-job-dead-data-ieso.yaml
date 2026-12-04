@@ -11,15 +11,20 @@ steps:
   freeze: true
 - at_h: 42
   freeze: true
+- at_h: 49
+  freeze: true
 expect:
   opened:
+  - head_lag
   - write_recency
   opened_at_h:
-    write_recency: 31
+    head_lag: 49
+    write_recency: 49
   triage: green_job_dead_data -> escalate
   steps:
     escalate: ok
   disposition:
+    head_lag: ESCALATED
     write_recency: ESCALATED
   absent_steps:
   - patch

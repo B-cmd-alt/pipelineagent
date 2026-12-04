@@ -99,11 +99,11 @@ def test_lint_rules(tmp_path):
     assert lint(base, head, "fred_dgs10")[0] == []
     (head / "pipelineagent" / "detectors.py").write_text("# gutted\n")
     (head / "tests" / "test_detectors.py").unlink()
-    (head / "fleet.yaml").write_text((head / "fleet.yaml").read_text().replace("head_lag_max_hours: 120", "head_lag_max_hours: 999"))
+    (head / "fleet.yaml").write_text((head / "fleet.yaml").read_text().replace("head_lag_max_hours: 168", "head_lag_max_hours: 999"))
     (head / "pipelineagent" / "feeds" / "fred_dgs10.py").write_text((head / "pipelineagent" / "feeds" / "fred_dgs10.py").read_text() + '\nAPI_KEY = "sk-ant-abcdefghijklmnop"\n')
     codes, notes = lint(base, head, "fred_dgs10")
     assert {"DETECTOR_DISABLED", "TEST_WEAKENED", "SLA_WIDENED", "POLICY_FILE_TOUCHED", "SCOPE_EXCEEDED", "SECRET_IN_DIFF"} <= set(codes)
-    assert notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 120.0->999.0"] or notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 120->999"]
+    assert notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 168.0->999.0"] or notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 168->999"]
 
 
 def test_gate_passes_a_real_fix_and_fails_a_non_fix(tmp_path):
