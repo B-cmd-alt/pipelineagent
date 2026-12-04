@@ -1,0 +1,32 @@
+# The one place where the whole suite runs without a person starting it.
+#
+# The image has no .git and no git, so inside the deployed job the two guards on the definition of correct
+# (tests/test_policy.py: no SLA loosened without a written reason; tests/test_evals.py: no recorded answer
+# changed without one) skip. Here they run, against the merge-base on main, and a test that skips here
+# fails the run: a check that silently does not run is how the gate stood broken for three weeks
+# (ops/DRILL.md, 2026-12-02).
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the guards need main's history for the merge-base
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"  # the image's interpreter (Dockerfile)
+      - name: install what the image installs
+        run: pip install --quiet ".[bigquery,dev]"
+      - name: the whole suite; nothing may skip
+        shell: bash
+        run: |
+          python -m pytest -q -rs -p no:cacheprovider | tee suite.txt
+          if grep -q "^SKIPPED" suite.txt; then echo "a test skipped here; see the lines above"; exit 1; fi

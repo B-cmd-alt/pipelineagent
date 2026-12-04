@@ -28,8 +28,10 @@ def baseline_fleet() -> dict | None:
         base = subprocess.run(["git", "merge-base", "HEAD", "origin/main"], cwd=ROOT, capture_output=True, text=True, timeout=20)
         if base.returncode != 0:
             return None
-        rel = Path("pipelineagent") / "fleet.yaml" if (ROOT.parent / ".git").exists() or (ROOT.parent / "pipelineagent").exists() else Path("fleet.yaml")
-        show = subprocess.run(["git", "show", f"{base.stdout.strip()}:{rel.as_posix()}"], cwd=ROOT, capture_output=True, text=True, timeout=20)
+        # "./" is read by git relative to cwd, so this is right in a standalone repository and in a monorepo
+        # alike. Guessing the path from folder names made this guard skip in a checkout named `pipelineagent`,
+        # which is the name `git clone` and the CI runner both give it.
+        show = subprocess.run(["git", "show", f"{base.stdout.strip()}:./fleet.yaml"], cwd=ROOT, capture_output=True, text=True, timeout=20)
         if show.returncode != 0:
             return None  # fleet.yaml did not exist on the base (brand-new project): nothing to compare against yet
         return yaml.safe_load(show.stdout)
