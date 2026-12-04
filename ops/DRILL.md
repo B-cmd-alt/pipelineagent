@@ -157,3 +157,56 @@ attempt 1 of the class 2 drill above. Fixed in #33 (the test asserts the parser 
 at all). Attempt 2 was rejected by `tests/test_evals.py` (`flat-value-coingecko`); not explained, not
 reproduced. The drill did what it is for: it found a defect in the repo's own tests before a real
 schema change on a real feed did.
+
+Attempt 2 was explained on 2026-12-04, in the next record: inside the job the gate's own test run was
+asking for the agent-stage lease that the run calling the gate was holding.
+
+## Record — second scheduled schema_rename drill, canary, 2026-12-02
+
+Injected 02:24Z, detected 04:25Z (MTTD 121 min), three patches at 04:25Z, 05:24Z and 06:24Z, all
+replayed cleanly, all rejected `REPLAY_PASSED,TESTS_FAILED`, ESCALATED at 06:24Z where FIXED was
+expected (#48); the watchdog raised its alarm (#49). Model cost $0.0746. The same shape as 2026-11-11.
+Two causes, found on 2026-12-04 by reading the recorded steps and replaying offline.
+
+**Cause 1: inside the deployed job the gate could not pass any patch.** Attempt 2 kept the parser
+failing loudly, got past `tests/test_drills.py`, and was rejected by `tests/test_evals.py`
+(`flat-value-coingecko`: "triage: expected 'flat_value -> escalate', got None"), exactly as attempt 2
+was on 2026-11-11. How: `deploy.sh` sets `PIPELINEAGENT_SITE_BUCKET` and `PIPELINEAGENT_PAYLOAD_BUCKET`
+to one bucket; the run that calls the gate holds the agent-stage lease in it (`lease.py`, #28); the
+gate's nested pytest inherited the job's environment; `evals.observe` cleared the payload bucket only,
+and the lease falls back to the site bucket. So every scenario replay asked for the lease its own
+caller held, was refused, skipped its agent stage, and came out with no triage. `flat-value-coingecko`
+is only the first scenario in a run that stops at its first failure. The scenario evals joined the
+suite in #24 and the lease arrived in #28, both on 2026-11-10: from that day the live gate passed 0 of
+6 attempts. With no bucket variables the suite passes, which is why this was never seen outside the job.
+
+Reproduced offline with a stand-in for the lease store: the gate's own test command, both variables
+set, the lease held, gives the failure text above. Under the same settings the other tests also tried
+to archive their test payloads to the job's bucket.
+
+Fix: the gate gives its test run the environment minus every setting of the job (`gate.suite_env`,
+`gate.LIVE_ENV`), and `evals.observe` clears the site bucket too. The second change alone is not enough:
+with it the nested suite still fails under the job's settings, in `tests/test_learn.py`. Checked end to
+end in a tree laid out like the image (what the Dockerfile copies, no `.git`, Python 3.12), under the
+job's settings with the lease held: before, a correct minimal repair of the canary is rejected with the
+text above; after, it passes, and the lease is untouched.
+
+**Cause 2, not fixed here: attempts 1 and 3 rewrote more than the rename.** The canary payload is about
+147 KB. The patch prompt shows its first 4,000 bytes, and the parser's error lists the first 12 keys in
+sorted order; `summary` is the last key of the payload and is in neither. The model's explanations say
+"no 'summary' key" and describe taking the counts from `grid`; attempt 3 falls back "to the current
+time ... instead of raising a ValueError". `tests/test_drills.py` (the parser must fail loudly with no
+clock at all) rejected both, and was right to. This is read from the recorded explanations; the patches
+themselves were not inspected. A minimal repair (accept a renamed `generated_*` key, still raise with
+none) passes the gate.
+
+Also visible in #48: the issue text keeps 200 characters of each step, which cuts off the name of the
+failing test, and the attempts are listed twice.
+
+Still to do by a person: settle the alarm (`pipelineagent dispose drill:canary_selfcheck:2026120202
+FIXED --who <you> --note ... --evidence-ref <PR url>`) once the fix is deployed. The next scheduled
+schema_rename week is 2026-12-23; a manual drill (`PIPELINEAGENT_INJECT=canary_selfcheck=schema_rename`)
+checks it sooner.
+
+Lesson: a check has to be run once in the place where it really runs. The suite was green everywhere
+except inside the job, and the job is the only place the gate runs it.

@@ -1,5 +1,6 @@
 """Layer-1 evals, and the guards that keep the evals themselves honest."""
 import copy
+import os
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -156,3 +157,53 @@ def test_the_agent_may_not_touch_the_evals(tmp_path):
     p = head / "evals" / "scenarios" / "stale-source-github-status.yaml"
     p.write_text(p.read_text().replace("ESCALATED", "FIXED"))
     assert "POLICY_FILE_TOUCHED" in lint(base, head, "github_status")[0]
+
+
+# ---- a replay is sealed off from the deployed job: it never asks for the job's own lease ---------------
+def test_a_replay_inside_the_deployed_job_does_not_ask_for_the_jobs_lease(monkeypatch):
+    """deploy.sh sets both bucket variables, and the run that calls the gate holds the agent-stage lease in
+    that bucket. A scenario replayed inside that run (the gate re-runs this suite) must not ask for the same
+    lease: it is refused, the replay skips its agent stage, and every scenario that expects a triage fails.
+    That is what rejected attempt 2 of the 2026-11-11 and 2026-12-02 drills (ops/DRILL.md)."""
+    import sys
+    import types
+
+    asked = []
+
+    class PreconditionFailed(Exception):
+        pass
+
+    class Lease:  # as the run that called the gate left it: present, fresh, somebody else's
+        generation = 1
+
+        def upload_from_string(self, body, if_generation_match=None):
+            raise PreconditionFailed("the lease exists")
+
+        def download_as_text(self):
+            return '{"run_id": "the-run-that-called-the-gate", "at": "2026-12-02T05:24:00+00:00"}'
+
+        def delete(self, if_generation_match=None):
+            raise AssertionError("a replay must never delete the deployed job's lease")
+
+    class Bucket:
+        def blob(self, name):
+            return Lease()
+
+        get_blob = blob
+
+    class Client:
+        def bucket(self, name):
+            asked.append(name)
+            return Bucket()
+
+    storage, cloud, exceptions = types.ModuleType("google.cloud.storage"), types.ModuleType("google.cloud"), types.ModuleType("google.api_core.exceptions")
+    storage.Client, cloud.storage = Client, storage
+    exceptions.PreconditionFailed, exceptions.NotFound = PreconditionFailed, type("NotFound", (Exception,), {})
+    for name, module in (("google.cloud", cloud), ("google.cloud.storage", storage), ("google.api_core.exceptions", exceptions)):
+        monkeypatch.setitem(sys.modules, name, module)  # a stand-in store: no real bucket is ever contacted
+    monkeypatch.setenv("PIPELINEAGENT_SITE_BUCKET", "the-jobs-bucket")
+    monkeypatch.setenv("PIPELINEAGENT_PAYLOAD_BUCKET", "the-jobs-bucket")
+    sc = SCENARIOS["flat-value-coingecko"]
+    assert evals.diff(evals.observe(sc), sc["expect"]) == [], "under the job's settings a replay no longer reaches its recorded answer"
+    assert asked == [], "the replay asked the deployed job's bucket for something"
+    assert os.environ["PIPELINEAGENT_SITE_BUCKET"] == os.environ["PIPELINEAGENT_PAYLOAD_BUCKET"] == "the-jobs-bucket"  # both put back
