@@ -1,5 +1,6 @@
-"""Model fallback and cost, the per-feed repair budget, the agent-stage lease, and the environment the gate
-gives its own test run."""
+"""Model fallback and cost, the per-feed repair budget, the agent-stage lease, the environment the gate
+gives its own test run, and what the model and a person are shown."""
+import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
@@ -133,3 +134,31 @@ def test_every_setting_the_package_reads_is_kept_out_of_the_gates_test_run():
     assert {"GITHUB_TOKEN", "PIPELINEAGENT_SITE_BUCKET", "LOG_LEVEL"} <= read  # the scan still finds what it is for
     loose = sorted(n for n in read if not n.startswith("PIPELINEAGENT_") and n not in gate.LIVE_ENV and n not in harmless)
     assert loose == [], f"read by the package but passed on to the gate's test run: {loose}"
+
+
+def test_a_long_payload_is_shown_as_its_two_ends_with_the_gap_stated():
+    """What the patch model is shown must not be a silent prefix. On 2026-12-02 the canary's page was 147,518
+    bytes, the model saw 4,000, the `summary` block was the last key, and two of three patches rewrote what
+    was not broken (ops/DRILL.md)."""
+    from pipelineagent.agent import payload_view
+    page = json.dumps({"generated_w49": "2026-12-02T05:24:00+00:00", "ledger": [{"n": i, "detail": "x" * 60} for i in range(1700)],
+                       "summary": {"ok": 15, "breach": 3, "unknown": 2, "open_findings": 5}}).encode()
+    assert len(page) > 140_000
+    view = payload_view(page)
+    assert '"generated_w49"' in view and '"summary": {"ok": 15' in view  # both ends of the page
+    assert f"{len(page) - 4000:,} of {len(page):,} bytes not shown" in view  # and how much lies between them
+    assert len(view) < 4200
+    small = b'{"generated_at": "2026-12-02T05:24:00+00:00", "summary": {"ok": 15}}'
+    assert payload_view(small) == small.decode()  # a payload that fits is shown whole, with no marker
+
+
+def test_the_issue_a_person_reads_keeps_each_step_whole():
+    """An issue kept 200 characters of each step. For a gate rejection the cut fell before the name of the
+    failing test (2026-12-02 drill). A step is stored at under 500 characters; a person is shown all of it."""
+    from pipelineagent.agent import _issue_body
+    detail = ("REPLAY_PASSED,TESTS_FAILED: failing payload 0: base schema: expected key 'generated_at'; got ['benchmark', 'disposition_counts', "
+              "'drills', 'errors', 'generated_w49', 'grid', 'heartbeat', 'heartbeat_max_age_hours', 'last_24h', 'ledger', 'open_findings', "
+              "'open_findings_unavailable'] -> patched 1 rows; tests: FAILED tests/test_drills.py::test_canary_parses_the_published_page_and_fails_loudly_without_a_clock")
+    assert 200 < len(detail) <= 428  # as stored: the reason codes plus 400 characters of the gate's diagnosis
+    body = _issue_body("f1", [{"attempt": 3, "step": "gate", "outcome": "failed", "detail": detail, "ref": None}])
+    assert "test_canary_parses_the_published_page_and_fails_loudly_without_a_clock" in body

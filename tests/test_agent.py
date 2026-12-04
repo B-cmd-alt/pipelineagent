@@ -168,6 +168,22 @@ def test_schema_drift_dry_run_without_model(fleet, wh, tmp_path):
     assert wh.latest_dispositions()[f["finding_id"]]["disposition"] == "DEFERRED"
 
 
+def test_the_patch_model_is_handed_both_ends_of_a_payload_that_does_not_fit(fleet, wh, tmp_path):
+    """The canary's page was 147,518 bytes on 2026-12-02 and the model was handed its first 4,000, labelled
+    "first bytes". The block the parser reads is the page's last key (ops/DRILL.md)."""
+    f = _open_finding(wh, "fred_dgs10", "write_recency")
+    from pipelineagent.schema import RUNS
+    wh.append("_runs", [run_row("failed", "exception:ValueError", "schema: expected columns observation_date,DGS10; got ['DATE', 'DGS10']", "sha-bad")], RUNS)
+    long_payload = (FRED_RENAMED + "".join(f"2031-01-{d % 28 + 1:02d},4.{d % 90 + 10}\n" for d in range(9000)) + "the-last-line,4.44\n").encode()
+    seen = {}
+    ctx = _ctx(fleet, tmp_path, lambda **k: seen.update(k), {"sha-bad": long_payload})
+    Agent(wh, ctx, "r1", NOW).run([f], [], {})
+    shown = seen["payload_sample"]
+    assert len(long_payload) > 100_000 and len(shown) < 4200
+    assert shown.startswith("DATE,DGS10") and shown.rstrip().endswith("the-last-line,4.44")
+    assert f"{len(long_payload) - 4000:,} of {len(long_payload):,} bytes not shown" in shown
+
+
 def test_schema_drift_with_a_good_patch_reaches_pr_and_gate_pass(fleet, wh, tmp_path):
     f = _open_finding(wh, "fred_dgs10", "write_recency")
     from pipelineagent.schema import RUNS

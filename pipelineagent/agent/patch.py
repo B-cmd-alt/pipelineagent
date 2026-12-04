@@ -185,7 +185,7 @@ def propose(spec: FeedSpec, module_source: str, error: str, payload_sample: str,
         log.info("no model credentials (OPENROUTER_API_KEY); patch step runs dry")
         return None
     user = (f"Feed `{spec.id}` ({spec.description}).\n\nThe fetcher failed with:\n```\n{error}\n```\n\n"
-            f"Failing payload (first bytes):\n```\n{payload_sample}\n```\n\nCurrent module `pipelineagent/feeds/{spec.id}.py`:\n```python\n{module_source}\n```\n\n"
+            f"Failing payload (when it is long, only its two ends are shown and the gap is marked):\n```\n{payload_sample}\n```\n\nCurrent module `pipelineagent/feeds/{spec.id}.py`:\n```python\n{module_source}\n```\n\n"
             f"Existing parser tests (for style; do not modify them):\n```python\n{existing_tests[:6000]}\n```\n"
             + (f"\nThe gate rejected the previous attempt with: {prior_gate_feedback}\n" if prior_gate_feedback else ""))
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
