@@ -12,7 +12,7 @@ steps:
   body: fred_renamed.csv
 - at_h: 72
   body: fred_renamed.csv
-- at_h: 90
+- at_h: 121
   body: fred_renamed.csv
 proposal: fred_good
 expect:

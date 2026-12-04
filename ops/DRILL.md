@@ -45,7 +45,7 @@ disposition stays as the record (a human may dispose it BENIGN with a note).
 
 `PIPELINEAGENT_INJECT=ieso_ontario_demand=frozen_payload` makes every fetch return the last archived
 healthy bytes with HTTP 200. The job exits 0 every hour; the feed records `no_change` (same
-content hash), so no rows land. Expected: `write_recency` OPENED after the 30h SLA (daily feeds
+content hash), so no rows land. Expected: `write_recency` OPENED after the 48h SLA (30h until 2026-12-04; daily feeds
 carry long SLAs by design, so this drill takes more than a day), triage
 `green_job_dead_data → escalate` (nothing in the repo can make a frozen publisher move), one issue,
 `ESCALATED`, **no PR**. Disarm; the next run lands the real file, the finding closes and the agent
@@ -191,7 +191,7 @@ end in a tree laid out like the image (what the Dockerfile copies, no `.git`, Py
 job's settings with the lease held: before, a correct minimal repair of the canary is rejected with the
 text above; after, it passes, and the lease is untouched.
 
-**Cause 2, not fixed here: attempts 1 and 3 rewrote more than the rename.** The canary payload is about
+**Cause 2 (not fixed in #51; changed on 2026-12-04, see below): attempts 1 and 3 rewrote more than the rename.** The canary payload is about
 147 KB. The patch prompt shows its first 4,000 bytes, and the parser's error lists the first 12 keys in
 sorted order; `summary` is the last key of the payload and is in neither. The model's explanations say
 "no 'summary' key" and describe taking the counts from `grid`; attempt 3 falls back "to the current
@@ -202,6 +202,15 @@ none) passes the gate.
 
 Also visible in #48: the issue text keeps 200 characters of each step, which cuts off the name of the
 failing test, and the attempts are listed twice.
+
+Changed on 2026-12-04, after #51. None of it has been tried with a model or in the deployed job; the next
+scheduled schema_rename drill (the week of 2026-12-23) is the first live test of all of it.
+- What the model is shown: a payload that does not fit is given as its two ends with the size of the gap
+  stated (`agent.payload_view`), and the prompt no longer calls it "first bytes". Whether the model then
+  writes the smaller patch is not known. The canary's error still lists 12 of the page's 18 keys: that text
+  lives in the module the agent rewrites, and a test that pinned it would reject correct repairs, which is
+  the mistake of 2026-11-11.
+- What a person is shown: the issue carries each step whole. The attempts are still listed twice.
 
 Still to do by a person: settle the alarm (`pipelineagent dispose drill:canary_selfcheck:2026120202
 FIXED --who <you> --note ... --evidence-ref <PR url>`) once the fix is deployed. The next scheduled

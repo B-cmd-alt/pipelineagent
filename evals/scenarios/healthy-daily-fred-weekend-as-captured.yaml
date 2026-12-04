@@ -1,0 +1,30 @@
+id: healthy-daily-fred-weekend-as-captured
+origin: 'negative control from the ledger, 2026-11-14 to 2026-11-18: findings 28313c890473b5e7, b12919423d4fd783 and 0b2b70312839a90d opened on a healthy source (ops/SLA_CHANGES.md, 2026-12-04). Times are the ledger''s; the values are placeholders.'
+feed: fred_dgs10
+t0: '2026-11-14T06:23:00'
+steps:
+- at_h: 0
+  body: fred_newest_2d_old.csv
+- at_h: 21
+  freeze: true
+- at_h: 41
+  freeze: true
+- at_h: 62
+  freeze: true
+- at_h: 66
+  freeze: true
+- at_h: 81
+  freeze: true
+- at_h: 82
+  body: fred_newest_4d_old.csv
+- at_h: 101
+  freeze: true
+- at_h: 103
+  body: fred_newest_2d_old.csv
+expect:
+  opened: []
+  absent_steps:
+  - triage
+  - escalate
+  - patch
+  model_calls: 0

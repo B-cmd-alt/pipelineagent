@@ -158,7 +158,7 @@ class Agent:
             shutil.copytree(base, head)
             module_rel = Path("pipelineagent") / "feeds" / f"{feed_id}.py"
             proposal = self.ctx.proposer(spec=spec, module_source=(base / module_rel).read_text(), error=t.evidence.get("error", ""),
-                                          payload_sample=load_payload_bodies(payload)[0][:4000].decode("utf-8", "replace"),
+                                          payload_sample=payload_view(load_payload_bodies(payload)[0]),
                                           prior_gate_feedback="\n".join(prev_codes), existing_tests=(base / "tests" / "test_feeds_parse.py").read_text())
             if proposal is None:
                 self.step(fid, attempt, "patch", "dry_run", "no model credentials or model declined; nothing proposed")
@@ -336,13 +336,24 @@ def _pr_body(f: dict, t: triage_mod.Triage, proposal: PatchProposal, verdict: di
             "Opened by PipelineAgent. Merge is automatic on gate PASS; the next live detector runs verify or revert it.")
 
 
+def payload_view(body: bytes, limit: int = 4000) -> str:
+    """What the patch model is shown of the failing payload. One that does not fit is shown as its head and
+    its tail with the size of the gap stated, never as a silent prefix: the canary's page is about 147,000
+    bytes and the block its parser reads is the last key (ops/DRILL.md, 2026-12-02)."""
+    if len(body) <= limit:
+        return body.decode("utf-8", "replace")
+    half = limit // 2
+    return (body[:half].decode("utf-8", "replace") + f"\n[... {len(body) - 2 * half:,} of {len(body):,} bytes not shown ...]\n"
+            + body[-half:].decode("utf-8", "replace"))
+
+
 def _issue_body(fid: str, steps: list[dict], f: dict | None = None, reason: str = "") -> str:
     lines = [f"PipelineAgent could not resolve finding `{fid}` without a human.", ""]
     if f:
         lines += [f"- feed: `{f['feed']}` axis: {f['axis']} state: {f.get('state')}", f"- evidence: {f.get('detail')}", f"- reason: {reason}", ""]
     lines.append("### What was tried")
     for s in steps:
-        lines.append(f"- attempt {s['attempt']} {s['step']} {s['outcome']}: {(s.get('detail') or '')[:200]}" + (f" ({s['ref']})" if s.get('ref') else ""))
+        lines.append(f"- attempt {s['attempt']} {s['step']} {s['outcome']}: {s.get('detail') or ''}" + (f" ({s['ref']})" if s.get('ref') else ""))
     if not steps:
         lines.append("- nothing (escalated at triage)")
     lines += ["", "Resolve with `pipelineagent dispose <id> FIXED|BENIGN|DEFERRED --who <you> --note ...` or by changing the SLA/detector in a human PR."]

@@ -99,11 +99,11 @@ def test_lint_rules(tmp_path):
     assert lint(base, head, "fred_dgs10")[0] == []
     (head / "pipelineagent" / "detectors.py").write_text("# gutted\n")
     (head / "tests" / "test_detectors.py").unlink()
-    (head / "fleet.yaml").write_text((head / "fleet.yaml").read_text().replace("head_lag_max_hours: 120", "head_lag_max_hours: 999"))
+    (head / "fleet.yaml").write_text((head / "fleet.yaml").read_text().replace("head_lag_max_hours: 168", "head_lag_max_hours: 999"))
     (head / "pipelineagent" / "feeds" / "fred_dgs10.py").write_text((head / "pipelineagent" / "feeds" / "fred_dgs10.py").read_text() + '\nAPI_KEY = "sk-ant-abcdefghijklmnop"\n')
     codes, notes = lint(base, head, "fred_dgs10")
     assert {"DETECTOR_DISABLED", "TEST_WEAKENED", "SLA_WIDENED", "POLICY_FILE_TOUCHED", "SCOPE_EXCEEDED", "SECRET_IN_DIFF"} <= set(codes)
-    assert notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 120.0->999.0"] or notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 120->999"]
+    assert notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 168.0->999.0"] or notes["sla_widened"] == ["fred_dgs10/head_lag_max_hours 168->999"]
 
 
 def test_gate_passes_a_real_fix_and_fails_a_non_fix(tmp_path):
@@ -166,6 +166,22 @@ def test_schema_drift_dry_run_without_model(fleet, wh, tmp_path):
     steps = {s["step"]: s for s in wh.agent_steps([f["finding_id"]])}
     assert steps["triage"]["detail"].startswith("schema_drift -> patch") and steps["patch"]["outcome"] == "dry_run"
     assert wh.latest_dispositions()[f["finding_id"]]["disposition"] == "DEFERRED"
+
+
+def test_the_patch_model_is_handed_both_ends_of_a_payload_that_does_not_fit(fleet, wh, tmp_path):
+    """The canary's page was 147,518 bytes on 2026-12-02 and the model was handed its first 4,000, labelled
+    "first bytes". The block the parser reads is the page's last key (ops/DRILL.md)."""
+    f = _open_finding(wh, "fred_dgs10", "write_recency")
+    from pipelineagent.schema import RUNS
+    wh.append("_runs", [run_row("failed", "exception:ValueError", "schema: expected columns observation_date,DGS10; got ['DATE', 'DGS10']", "sha-bad")], RUNS)
+    long_payload = (FRED_RENAMED + "".join(f"2031-01-{d % 28 + 1:02d},4.{d % 90 + 10}\n" for d in range(9000)) + "the-last-line,4.44\n").encode()
+    seen = {}
+    ctx = _ctx(fleet, tmp_path, lambda **k: seen.update(k), {"sha-bad": long_payload})
+    Agent(wh, ctx, "r1", NOW).run([f], [], {})
+    shown = seen["payload_sample"]
+    assert len(long_payload) > 100_000 and len(shown) < 4200
+    assert shown.startswith("DATE,DGS10") and shown.rstrip().endswith("the-last-line,4.44")
+    assert f"{len(long_payload) - 4000:,} of {len(long_payload):,} bytes not shown" in shown
 
 
 def test_schema_drift_with_a_good_patch_reaches_pr_and_gate_pass(fleet, wh, tmp_path):

@@ -1,0 +1,22 @@
+id: healthy-daily-ieso-fetched-before-it-published
+origin: 'negative control from the ledger, 2026-11-15 to 2026-11-17: finding 62ecac751655e77c opened on a healthy source, as did cfc9cf6a9d696ed3, 92fb1eb32bbd282b and 3b2eae76e7f86eb0 (ops/SLA_CHANGES.md, 2026-12-04). Times are the ledger''s; the values are placeholders.'
+feed: ieso_ontario_demand
+t0: '2026-11-15T13:23:00'
+steps:
+- at_h: 0
+  body: ieso.csv
+- at_h: 21
+  freeze: true
+- at_h: 31
+  freeze: true
+- at_h: 40
+  freeze: true
+- at_h: 41
+  body: ieso.csv
+expect:
+  opened: []
+  absent_steps:
+  - triage
+  - escalate
+  - patch
+  model_calls: 0
