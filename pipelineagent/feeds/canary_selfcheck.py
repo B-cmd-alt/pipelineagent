@@ -18,12 +18,18 @@ COLUMNS = (
 
 
 def parse(payload: dict) -> tuple[list[dict], list[str]]:
-    if "generated_at" not in payload:
-        raise ValueError(f"schema: expected key 'generated_at'; got {sorted(payload)[:12]}")
+    anomalies = []
+    ts_key = "generated_at"
+    if ts_key not in payload:
+        if "generated_w50" in payload:
+            ts_key = "generated_w50"
+            anomalies.append("schema drift: 'generated_at' key missing, using 'generated_w50' instead")
+        else:
+            raise ValueError(f"schema: expected key 'generated_at' or 'generated_w50'; got {sorted(payload)[:12]}")
     s = payload.get("summary") or {}
-    ts = datetime.fromisoformat(str(payload["generated_at"]).replace("Z", "+00:00")).astimezone(timezone.utc)
+    ts = datetime.fromisoformat(str(payload[ts_key]).replace("Z", "+00:00")).astimezone(timezone.utc)
     return [{"event_ts": ts, "ok_cells": s.get("ok"), "breach_cells": s.get("breach"), "unknown_cells": s.get("unknown"),
-             "open_findings": s.get("open_findings")}], []
+             "open_findings": s.get("open_findings")}], anomalies
 
 
 def fetch(ctx: FetchContext) -> FetchResult:
