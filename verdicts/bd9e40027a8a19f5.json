@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "finding_id": "bd9e40027a8a19f5",
+  "run_manifest": {
+    "agent_run_id": "gate",
+    "base_commit": "",
+    "code_sha256_before": "9178c1cd69542c6084be89a286326a429ffdca5d4e9d090ffce464b63049d543",
+    "code_sha256_after": "71d7fbf6c3e2a5e8cf112f11627b350d8e82cb8e90ff238947125d3b9bfdf54c",
+    "replay_inputs": [
+      "2dea0a6a3c1adf6e4ad68daf7a8dd32fc206b638da0a4828a9772de7084ddfdd",
+      "6962d4caa5c1cdd60e459a7b7b2e58e4cdda8bb04f5de6b5aa6a723eed0fd99e",
+      "cf0ac971b2ea73c9d5a776d5a878098498c4601195846033a2ccacdb00570695",
+      "4a5252471ba4b52798fb1445cf85d978c99feed4f8a25a09e6ab132d97df20a3",
+      "2e808ec55523b5e95fd436c482457b42a3f6d248a0db70f74f4bbff87476276c",
+      "d5a3887f592c525f608d19ce2227dfe24753cf93ddeb86e23bfc7a54df6e9541"
+    ],
+    "started_at": "2026-12-23T04:27:08.104009+00:00",
+    "finished_at": "2026-12-23T04:27:08.104023+00:00"
+  },
+  "patch_sha256": "0fe50f22c4efab76549be9f4e5b3009d9b9f52e770433aa6f3a03d74d8db0f0b",
+  "verdict": "PASS",
+  "reason_codes": [
+    "REPLAY_PASSED",
+    "TESTS_PASSED"
+  ],
+  "evidence": {
+    "failure_class": "schema_drift",
+    "diagnosis": "failing payload 0: base ValueError: schema: expected key 'generated_at'; got ['benchmark', 'disposition_counts', 'drills', 'errors', 'generated_w50', 'grid', 'heartbeat', 'heartbeat_max_age_hours', 'last_24h', 'ledger', 'open_findings', 'open_findings_unavailable'] -> patched 1 rows",
+    "before": {
+      "failing[0]": {
+        "fetch_ok": false,
+        "rows": 0,
+        "error": "ValueError: schema: expected key 'generated_at'; got ['benchmark', 'disposition_counts', 'drills', 'errors', 'generated_w50', 'grid', 'heartbeat', 'heartbeat_max_age_hours', 'last_24h', 'ledger', 'open_findings', 'open_findings_unavailable']"
+      },
+      "healthy[0]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[1]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[2]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[3]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[4]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      }
+    },
+    "after": {
+      "failing[0]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[0]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[1]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[2]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[3]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      },
+      "healthy[4]": {
+        "fetch_ok": true,
+        "rows": 1,
+        "error": null
+      }
+    },
+    "lint": {
+      "modified": [
+        "pipelineagent/feeds/canary_selfcheck.py"
+      ],
+      "added": [
+        "tests/test_canary_selfcheck_drift.py"
+      ],
+      "deleted": []
+    }
+  }
+}
